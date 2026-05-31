@@ -1,0 +1,16 @@
+{
+  "name": "heic-to-jpeg-converter",
+  "version": "1.0.0",
+  "description": "Browser-based HEIC to JPEG converter with E2E tests",
+  "scripts": {
+    "test": "NO_PROXY='localhost,127.0.0.1' playwright test --workers=1",
+    "test:ui": "playwright test --ui"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.44.0",
+    "adm-zip": "^0.5.17",
+    "heic2any": "^0.0.4",
+    "jszip": "^3.10.1",
+    "serve": "^14.2.6"
+  }
+}

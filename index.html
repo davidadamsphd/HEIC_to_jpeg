@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sleepy Grandpa's HEIC to JPEG Converter</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #fdf6e3;
+      color: #3a2a1a;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem;
+    }
+
+    h1 {
+      font-size: 1.9rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-bottom: 0.3rem;
+      text-align: center;
+      color: #2a1a0a;
+    }
+
+    .subtitle {
+      color: #7a5a3a;
+      font-size: 1.05rem;
+      margin-bottom: 1.5rem;
+      text-align: center;
+      font-style: italic;
+    }
+
+    /* ── Drop Zone ───────────────────────────────────── */
+    #drop-zone {
+      position: relative;
+      cursor: pointer;
+      display: inline-block;
+      border-radius: 12px;
+      transition: transform 0.15s ease, filter 0.15s ease;
+      user-select: none;
+    }
+
+    #drop-zone img {
+      display: block;
+      width: 300px;
+      border-radius: 12px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.18);
+      transition: box-shadow 0.2s;
+      pointer-events: none;
+    }
+
+    #drop-zone.drag-over img {
+      box-shadow: 0 0 0 5px #f59e0b, 0 8px 40px rgba(245,158,11,0.4);
+    }
+
+    #drop-zone.drag-over {
+      transform: scale(1.03);
+      filter: brightness(1.08);
+    }
+
+    /* Arrow pointing at the mouth */
+    .mouth-hint {
+      position: absolute;
+      bottom: 108px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 2rem;
+      animation: bob 1s ease-in-out infinite alternate;
+      pointer-events: none;
+      filter: drop-shadow(0 2px 4px rgba(0,0,0,0.4));
+    }
+
+    @keyframes bob {
+      from { transform: translateX(-50%) translateY(0); }
+      to   { transform: translateX(-50%) translateY(-8px); }
+    }
+
+    #file-input {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+      width: 100%;
+      height: 100%;
+    }
+
+    .drop-label {
+      margin-top: 0.75rem;
+      font-size: 0.8rem;
+      color: #9a7a5a;
+      text-align: center;
+    }
+
+    /* ── Progress ────────────────────────────────────── */
+    #progress-section {
+      width: 100%;
+      max-width: 360px;
+      margin-top: 1.5rem;
+      display: none;
+    }
+
+    #status-text {
+      font-size: 0.9rem;
+      color: #7a5a3a;
+      margin-bottom: 0.6rem;
+      text-align: center;
+    }
+
+    #progress-bar-wrap {
+      background: #e8d9c0;
+      border-radius: 99px;
+      height: 8px;
+      overflow: hidden;
+    }
+
+    #progress-bar {
+      height: 100%;
+      background: linear-gradient(90deg, #f59e0b, #ef4444);
+      border-radius: 99px;
+      width: 0%;
+      transition: width 0.15s ease;
+    }
+
+    /* ── File List ───────────────────────────────────── */
+    #file-list {
+      width: 100%;
+      max-width: 360px;
+      margin-top: 1rem;
+      display: none;
+      flex-direction: column;
+      gap: 0.4rem;
+      max-height: 180px;
+      overflow-y: auto;
+    }
+
+    .file-row {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      background: #fff8ed;
+      border: 1px solid #e8d9c0;
+      border-radius: 8px;
+      padding: 0.5rem 0.8rem;
+      font-size: 0.82rem;
+    }
+
+    .file-row .name { flex: 1; color: #4a3a2a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .file-row .badge {
+      font-size: 0.7rem;
+      padding: 0.15rem 0.5rem;
+      border-radius: 99px;
+      font-weight: 600;
+    }
+    .badge-pending  { background: #f0e8d8; color: #9a8060; }
+    .badge-ok       { background: #d1fae5; color: #065f46; }
+    .badge-error    { background: #fee2e2; color: #991b1b; }
+    .badge-working  { background: #fef3c7; color: #92400e; }
+
+    /* ── Download Button (poop emoji style) ──────────── */
+    #download-btn {
+      margin-top: 1.5rem;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      text-decoration: none;
+      cursor: pointer;
+      transition: transform 0.15s ease;
+      animation: wiggle 0.6s ease-in-out;
+    }
+
+    @keyframes wiggle {
+      0%   { transform: rotate(0deg) scale(1); }
+      20%  { transform: rotate(-8deg) scale(1.1); }
+      40%  { transform: rotate(8deg) scale(1.15); }
+      60%  { transform: rotate(-5deg) scale(1.1); }
+      80%  { transform: rotate(3deg) scale(1.05); }
+      100% { transform: rotate(0deg) scale(1); }
+    }
+
+    #download-btn:hover { transform: scale(1.12) rotate(-3deg); }
+    #download-btn:active { transform: scale(0.95); }
+
+    .poop-emoji {
+      font-size: 5rem;
+      line-height: 1;
+      filter: drop-shadow(0 4px 8px rgba(0,0,0,0.25));
+    }
+
+    .poop-label {
+      margin-top: 0.3rem;
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: #7a4a1a;
+      letter-spacing: 0.02em;
+    }
+
+    /* ── Reset Button ────────────────────────────────── */
+    #reset-btn {
+      margin-top: 1rem;
+      display: none;
+      background: none;
+      border: 1px solid #c8b090;
+      color: #9a7a5a;
+      font-size: 0.82rem;
+      padding: 0.45rem 1.1rem;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: border-color 0.2s, color 0.2s;
+    }
+    #reset-btn:hover { border-color: #7a5a3a; color: #4a3a2a; }
+
+    /* ── Error banner ────────────────────────────────── */
+    #error-banner {
+      display: none;
+      background: #fee2e2;
+      border: 1px solid #fca5a5;
+      color: #991b1b;
+      border-radius: 8px;
+      padding: 0.8rem 1rem;
+      font-size: 0.875rem;
+      width: 100%;
+      max-width: 360px;
+      margin-top: 1rem;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>Sleepy Grandpa's HEIC to JPEG Converter</h1>
+  <p class="subtitle">Drop a .zip file in his mouth!</p>
+
+  <div id="drop-zone" role="button" aria-label="Drop zone — drop ZIP file on grandpa's mouth">
+    <input type="file" id="file-input" accept=".zip" aria-hidden="true" />
+    <span class="mouth-hint">📂</span>
+    <img src="logo.png" alt="Sleepy Grandpa" draggable="false" />
+  </div>
+  <p class="drop-label">or click him to browse</p>
+
+  <div id="error-banner"></div>
+
+  <div id="progress-section">
+    <p id="status-text">Starting…</p>
+    <div id="progress-bar-wrap"><div id="progress-bar"></div></div>
+  </div>
+
+  <div id="file-list"></div>
+
+  <a id="download-btn" download="converted_jpegs.zip">
+    <span class="poop-emoji">💩</span>
+    <span class="poop-label">Download JPEGs</span>
+  </a>
+  <button id="reset-btn">Convert another file</button>
+
+  <!-- Bundled dependencies (local copies from npm) -->
+  <script src="vendor/jszip.min.js"></script>
+  <script src="vendor/heic2any.min.js"></script>
+
+  <script>
+    // ── Elements ──────────────────────────────────────────────────
+    const dropZone    = document.getElementById('drop-zone');
+    const fileInput   = document.getElementById('file-input');
+    const progressSec = document.getElementById('progress-section');
+    const statusText  = document.getElementById('status-text');
+    const progressBar = document.getElementById('progress-bar');
+    const fileList    = document.getElementById('file-list');
+    const downloadBtn = document.getElementById('download-btn');
+    const resetBtn    = document.getElementById('reset-btn');
+    const errorBanner = document.getElementById('error-banner');
+
+    // ── Drag & Drop wiring ────────────────────────────────────────
+    dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+    dropZone.addEventListener('drop', e => {
+      e.preventDefault();
+      dropZone.classList.remove('drag-over');
+      const file = e.dataTransfer.files[0];
+      if (file) handleZip(file);
+    });
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files[0]) handleZip(fileInput.files[0]);
+    });
+
+    resetBtn.addEventListener('click', () => reset());
+
+    // ── Main conversion logic ─────────────────────────────────────
+    async function handleZip(file) {
+      if (!file.name.toLowerCase().endsWith('.zip')) {
+        showError('Please provide a .zip file containing HEIC images.');
+        return;
+      }
+
+      reset(true);
+      dropZone.style.display = 'none';
+      progressSec.style.display = 'block';
+      fileList.style.display = 'flex';
+
+      let inputZip;
+      try {
+        setStatus('Reading ZIP…', 2);
+        const arrayBuffer = await file.arrayBuffer();
+        inputZip = await JSZip.loadAsync(arrayBuffer);
+      } catch (err) {
+        showError('Could not read ZIP file: ' + err.message);
+        return;
+      }
+
+      // Collect HEIC entries (skip __MACOSX and non-HEIC)
+      const heicEntries = Object.values(inputZip.files).filter(f =>
+        !f.dir &&
+        !f.name.startsWith('__MACOSX') &&
+        /\.(heic|heif)$/i.test(f.name)
+      );
+
+      if (heicEntries.length === 0) {
+        showError('No HEIC/HEIF files found inside the ZIP.');
+        return;
+      }
+
+      // Render file rows
+      const rows = {};
+      heicEntries.forEach(entry => {
+        const shortName = entry.name.replace(/^.*\//, '');
+        const row = document.createElement('div');
+        row.className = 'file-row';
+        row.innerHTML = `<span class="name" title="${entry.name}">${shortName}</span><span class="badge badge-pending" id="badge-${CSS.escape(entry.name)}">pending</span>`;
+        fileList.appendChild(row);
+        rows[entry.name] = row;
+      });
+
+      // Convert each HEIC → JPEG
+      const outputZip = new JSZip();
+      let done = 0;
+
+      for (const entry of heicEntries) {
+        const badge = document.getElementById('badge-' + CSS.escape(entry.name));
+        badge.textContent = 'converting';
+        badge.className = 'badge badge-working';
+
+        try {
+          const blob = await entry.async('blob');
+          const heicBlob = new Blob([blob], { type: 'image/heic' });
+
+          const jpegBlob = await heic2any({ blob: heicBlob, toType: 'image/jpeg', quality: 0.92 });
+
+          const outName = entry.name.replace(/\.(heic|heif)$/i, '.jpg');
+          outputZip.file(outName, jpegBlob);
+
+          badge.textContent = '✓ done';
+          badge.className = 'badge badge-ok';
+        } catch (err) {
+          console.error('Failed to convert', entry.name, err);
+          badge.textContent = 'error';
+          badge.className = 'badge badge-error';
+        }
+
+        done++;
+        const pct = Math.round((done / heicEntries.length) * 100);
+        progressBar.style.width = pct + '%';
+        setStatus(`Converting… ${done} / ${heicEntries.length}`, pct);
+      }
+
+      // Package output ZIP
+      setStatus('Packaging ZIP…', 99);
+      const outputBlob = await outputZip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
+      const url = URL.createObjectURL(outputBlob);
+
+      downloadBtn.href = url;
+      downloadBtn.style.display = 'flex';
+      resetBtn.style.display = 'inline-block';
+      setStatus(`Done — ${heicEntries.length} image${heicEntries.length > 1 ? 's' : ''} converted ✓`, 100);
+    }
+
+    // ── Helpers ───────────────────────────────────────────────────
+    function setStatus(msg, pct) {
+      statusText.textContent = msg;
+      if (pct !== undefined) progressBar.style.width = pct + '%';
+    }
+
+    function showError(msg) {
+      dropZone.style.display = 'inline-block';
+      progressSec.style.display = 'none';
+      fileList.style.display = 'none';
+      errorBanner.textContent = msg;
+      errorBanner.style.display = 'block';
+      resetBtn.style.display = 'inline-block';
+    }
+
+    function reset(silent = false) {
+      if (!silent) dropZone.style.display = 'inline-block';
+      progressSec.style.display = 'none';
+      progressBar.style.width = '0%';
+      fileList.style.display = 'none';
+      fileList.innerHTML = '';
+      downloadBtn.style.display = 'none';
+      downloadBtn.href = '#';
+      resetBtn.style.display = 'none';
+      errorBanner.style.display = 'none';
+      fileInput.value = '';
+      dropZone.classList.remove('drag-over');
+    }
+  </script>
+</body>
+</html>
